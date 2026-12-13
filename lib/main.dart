@@ -5,6 +5,9 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_service.dart';
 import 'package:login_firebase/fcm_token_card.dart';
+import 'package:login_firebase/screens/inbox_screen.dart';
+import 'package:login_firebase/screens/profile_screen.dart';
+import 'package:login_firebase/services/api_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -184,10 +187,52 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class UserInfoScreen extends StatelessWidget {
+class UserInfoScreen extends StatefulWidget {
   final User user;
 
   const UserInfoScreen({super.key, required this.user});
+
+  @override
+  State<UserInfoScreen> createState() => _UserInfoScreenState();
+}
+
+class _UserInfoScreenState extends State<UserInfoScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _syncUserAndDevice();
+  }
+
+  Future<void> _syncUserAndDevice() async {
+    try {
+      // 1. Panggil POST /api/me/login lebih dulu agar user terdaftar di MySQL
+      await ApiService.loginAndSync();
+
+      // 2. Daftarkan FCM Token perangkat ke MySQL
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null) {
+        await ApiService.registerDevice(
+          fcmToken: token,
+          platform: 'android',
+          deviceName: 'Android Device',
+        );
+      }
+    } catch (e) {
+      debugPrint('Gagal sinkronisasi ke backend: $e');
+    }
+  }
+
+  Future<void> _logout() async {
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null) {
+        await ApiService.unregisterDevice(token);
+      }
+    } catch (_) {
+      // Tetap lanjutkan logout meskipun server lokal sedang mati
+    }
+    await FirebaseAuth.instance.signOut();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -198,9 +243,7 @@ class UserInfoScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: 'Logout',
-            onPressed: () async {
-              await FirebaseAuth.instance.signOut();
-            },
+            onPressed: _logout,
           ),
         ],
       ),
@@ -229,17 +272,47 @@ class UserInfoScreen extends StatelessWidget {
                       ListTile(
                         leading: const Icon(Icons.email),
                         title: const Text('Email'),
-                        subtitle: Text(user.email ?? '-'),
+                        subtitle: Text(widget.user.email ?? '-'),
                       ),
                       const Divider(),
                       ListTile(
                         leading: const Icon(Icons.fingerprint),
                         title: const Text('User ID (UID)'),
-                        subtitle: Text(user.uid),
+                        subtitle: Text(widget.user.uid),
                       ),
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const InboxScreen()),
+                        );
+                      },
+                      icon: const Icon(Icons.notifications),
+                      label: const Text('Kotak Masuk'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                        );
+                      },
+                      icon: const Icon(Icons.person),
+                      label: const Text('Profil'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               const FcmTokenCard(),
