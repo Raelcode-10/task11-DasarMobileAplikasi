@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -5,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_service.dart';
 import 'package:login_firebase/fcm_token_card.dart';
+import 'package:login_firebase/screens/chat_list_screen.dart';
 import 'package:login_firebase/screens/inbox_screen.dart';
 import 'package:login_firebase/screens/profile_screen.dart';
 import 'package:login_firebase/services/api_service.dart';
@@ -197,10 +199,23 @@ class UserInfoScreen extends StatefulWidget {
 }
 
 class _UserInfoScreenState extends State<UserInfoScreen> {
+  int _unread = 0;
+  int _chatUnread = 0;
+  StreamSubscription? _messageSub;
+
   @override
   void initState() {
     super.initState();
     _syncUserAndDevice();
+    _messageSub = NotificationService.onForegroundMessage.listen((_) {
+      _loadUnread();
+    });
+  }
+
+  @override
+  void dispose() {
+    _messageSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _syncUserAndDevice() async {
@@ -217,9 +232,44 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
           deviceName: 'Android Device',
         );
       }
+
+      // 3. Muat jumlah notifikasi dan pesan chat belum dibaca (badge)
+      await _loadUnread();
     } catch (e) {
       debugPrint('Gagal sinkronisasi ke backend: $e');
     }
+  }
+
+  Future<void> _loadUnread() async {
+    try {
+      final notifs = await ApiService.getNotifications(onlyUnread: true);
+      if (mounted) setState(() => _unread = notifs.length);
+    } catch (e) {
+      debugPrint('[API] Gagal memuat jumlah notifikasi belum dibaca: $e');
+    }
+
+    try {
+      final chats = await ApiService.getChats();
+      if (mounted) setState(() => _chatUnread = chats.totalUnread);
+    } on ApiException catch (e) {
+      debugPrint('[API] Gagal memuat jumlah chat belum dibaca: $e');
+    }
+  }
+
+  Future<void> _openInbox() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const InboxScreen()),
+    );
+    _loadUnread();
+  }
+
+  Future<void> _openChats() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ChatListScreen()),
+    );
+    _loadUnread();
   }
 
   Future<void> _logout() async {
@@ -240,6 +290,24 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
       appBar: AppBar(
         title: const Text('Dashboard User'),
         actions: [
+          IconButton(
+            tooltip: 'Chat',
+            onPressed: _openChats,
+            icon: Badge(
+              isLabelVisible: _chatUnread > 0,
+              label: Text('$_chatUnread'),
+              child: const Icon(Icons.chat),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Kotak Masuk',
+            onPressed: _openInbox,
+            icon: Badge(
+              isLabelVisible: _unread > 0,
+              label: Text('$_unread'),
+              child: const Icon(Icons.notifications),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: 'Logout',
@@ -285,18 +353,30 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              Card(
+                elevation: 2,
+                child: ListTile(
+                  leading: const Icon(Icons.chat, color: Color(0xFF075E54)),
+                  title: const Text('Chat'),
+                  subtitle: Text(
+                    _chatUnread > 0
+                        ? '$_chatUnread pesan belum dibaca'
+                        : 'Kirim pesan ke teman & dosen',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _openChats,
+                ),
+              ),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const InboxScreen()),
-                        );
-                      },
+                      onPressed: _openInbox,
                       icon: const Icon(Icons.notifications),
-                      label: const Text('Kotak Masuk'),
+                      label: Text(
+                        _unread > 0 ? 'Kotak Masuk ($_unread)' : 'Kotak Masuk',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -305,7 +385,9 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => const ProfileScreen(),
+                          ),
                         );
                       },
                       icon: const Icon(Icons.person),
