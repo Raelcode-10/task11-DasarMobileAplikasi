@@ -19,7 +19,7 @@ class ApiException implements Exception {
 }
 
 class ApiService {
-  static Future> _authHeaders() async {
+  static Future<Map<String, String>> _authHeaders() async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     return {
       'Content-Type': 'application/json',
@@ -33,7 +33,7 @@ class ApiService {
       ApiConfig.login.replaceFirst(RegExp(r'/login/?$'), '');
 
   /// Helper request endpoint chat & lari yang melempar ApiException saat gagal.
-  static Future> _chatRequest(
+  static Future<Map<String, dynamic>> _chatRequest(
     String method,
     String path, {
     Map<String, dynamic>? body,

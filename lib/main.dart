@@ -6,9 +6,12 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_service.dart';
 import 'package:login_firebase/fcm_token_card.dart';
+import 'package:login_firebase/models/run.dart';
 import 'package:login_firebase/screens/chat_list_screen.dart';
 import 'package:login_firebase/screens/inbox_screen.dart';
 import 'package:login_firebase/screens/profile_screen.dart';
+import 'package:login_firebase/screens/run_history_screen.dart';
+import 'package:login_firebase/screens/run_screen.dart';
 import 'package:login_firebase/services/api_service.dart';
 
 void main() async {
@@ -201,6 +204,7 @@ class UserInfoScreen extends StatefulWidget {
 class _UserInfoScreenState extends State<UserInfoScreen> {
   int _unread = 0;
   int _chatUnread = 0;
+  RunTotals? _runTotals;
   StreamSubscription? _messageSub;
 
   @override
@@ -233,7 +237,7 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
         );
       }
 
-      // 3. Muat jumlah notifikasi dan pesan chat belum dibaca (badge)
+      // 3. Muat jumlah notifikasi, chat belum dibaca, dan ringkasan lari
       await _loadUnread();
     } catch (e) {
       debugPrint('Gagal sinkronisasi ke backend: $e');
@@ -254,6 +258,13 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
     } on ApiException catch (e) {
       debugPrint('[API] Gagal memuat jumlah chat belum dibaca: $e');
     }
+
+    try {
+      final runs = await ApiService.getRuns(limit: 1);
+      if (mounted) setState(() => _runTotals = runs.totals);
+    } on ApiException catch (e) {
+      debugPrint('[API] Gagal memuat ringkasan lari: $e');
+    }
   }
 
   Future<void> _openInbox() async {
@@ -268,6 +279,22 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const ChatListScreen()),
+    );
+    _loadUnread();
+  }
+
+  Future<void> _openRun() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const RunScreen()),
+    );
+    _loadUnread();
+  }
+
+  Future<void> _openRunHistory() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const RunHistoryScreen()),
     );
     _loadUnread();
   }
@@ -365,6 +392,27 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _openChats,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                elevation: 2,
+                child: ListTile(
+                  leading: Icon(
+                    Icons.directions_run,
+                    color: Colors.deepOrange.shade700,
+                  ),
+                  title: const Text('Lari'),
+                  subtitle: Text(
+                    (_runTotals?.totalRuns ?? 0) > 0
+                        ? 'Total ${formatJarak(_runTotals!.totalDistanceM)} km • ${_runTotals!.totalRuns} lari'
+                        : 'Lacak jarak, waktu & pace lari Anda',
+                  ),
+                  trailing: TextButton(
+                    onPressed: _openRunHistory,
+                    child: const Text('Riwayat'),
+                  ),
+                  onTap: _openRun,
                 ),
               ),
               const SizedBox(height: 12),
