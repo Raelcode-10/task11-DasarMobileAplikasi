@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:login_firebase/config/api_config.dart';
 import 'package:login_firebase/models/app_notification.dart';
 import 'package:login_firebase/models/chat.dart';
+import 'package:login_firebase/models/run.dart';
 import 'package:login_firebase/models/user_profile.dart';
 
 /// Error dari API, berisi pesan yang siap ditampilkan ke user.
@@ -18,7 +19,7 @@ class ApiException implements Exception {
 }
 
 class ApiService {
-  static Future<Map<String, String>> _authHeaders() async {
+  static Future> _authHeaders() async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     return {
       'Content-Type': 'application/json',
@@ -31,11 +32,12 @@ class ApiService {
   static String get _meBaseUrl =>
       ApiConfig.login.replaceFirst(RegExp(r'/login/?$'), '');
 
-  /// Helper request khusus endpoint chat yang melempar ApiException saat gagal.
-  static Future<Map<String, dynamic>> _chatRequest(
+  /// Helper request endpoint chat & lari yang melempar ApiException saat gagal.
+  static Future> _chatRequest(
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 8),
   }) async {
     try {
       final uri = Uri.parse('$_meBaseUrl$path');
@@ -46,9 +48,10 @@ class ApiService {
         'GET' => http.get(uri, headers: headers),
         'POST' => http.post(uri, headers: headers, body: encodedBody),
         'PATCH' => http.patch(uri, headers: headers, body: encodedBody),
+        'DELETE' => http.delete(uri, headers: headers),
         _ => throw ApiException('HTTP method tidak didukung: $method'),
       };
-      final response = await request.timeout(const Duration(seconds: 8));
+      final response = await request.timeout(timeout);
 
       Map<String, dynamic> decoded;
       try {
@@ -309,5 +312,46 @@ class ApiService {
   /// PATCH /api/me/chats/{id}/read — semua pesan di chat ini sudah dibaca.
   static Future<void> markChatRead(int chatId) async {
     await _chatRequest('PATCH', '/chats/$chatId/read');
+  }
+
+  // ================================================================
+  //  BAGIAN 4 — [Materi 12] Pelacak lari
+  // ================================================================
+
+  /// POST /api/me/runs — simpan satu lari (ringkasan + semua titik GPS).
+  /// clientId yang sama boleh dikirim ulang: server tidak membuat data dobel.
+  static Future<RunSummary> saveRun(NewRun run) async {
+    final json = await _chatRequest(
+      'POST',
+      '/runs',
+      body: run.toJson(),
+      timeout: const Duration(seconds: 25),
+    );
+    return RunSummary.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  /// GET /api/me/runs — riwayat lari saya + total.
+  ///   beforeId → halaman berikutnya (lari yang lebih lama)
+  static Future<RunHistoryPage> getRuns({int? beforeId, int limit = 20}) async {
+    final query = '?limit=$limit${beforeId != null ? '&before_id=$beforeId' : ''}';
+    final json = await _chatRequest('GET', '/runs$query');
+    return RunHistoryPage(
+      items: (json['data'] as List)
+          .map((item) => RunSummary.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      hasMore: json['has_more'] as bool? ?? false,
+      totals: RunTotals.fromJson(json['summary'] as Map<String, dynamic>?),
+    );
+  }
+
+  /// GET /api/me/runs/{id} — detail + jalur lengkap.
+  static Future<RunDetail> getRun(int runId) async {
+    final json = await _chatRequest('GET', '/runs/$runId');
+    return RunDetail.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  /// DELETE /api/me/runs/{id}
+  static Future<void> deleteRun(int runId) async {
+    await _chatRequest('DELETE', '/runs/$runId');
   }
 }
