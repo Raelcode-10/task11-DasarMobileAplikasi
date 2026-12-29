@@ -1,9 +1,10 @@
 class ApiConfig {
-  // Gunakan 10.0.2.2 jika memakai Android Emulator.
-  // Jika memakai HP fisik, ganti dengan IPv4 Wi-Fi laptop (cek lewat cmd: ipconfig),
-  // contoh: 'http://192.168.1.15:5000/api'
-  static const String baseUrl = 'https://sturdily-doormat-gauging.ngrok-free.dev/api';
-
+  // Bisa diganti saat build tanpa edit kode lewat:
+  // flutter build apk --release --dart-define=API_ALAMAT_URL=https://url-baru/api
+  static const String baseUrl = String.fromEnvironment(
+    'API_ALAMAT_URL',
+    defaultValue: 'https://sturdily-doormat-gauging.ngrok-free.dev/api',
+  );
 
   static const String login = '$baseUrl/me/login';
   static const String profile = '$baseUrl/me';

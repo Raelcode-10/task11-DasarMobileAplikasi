@@ -19,14 +19,18 @@ class ApiException implements Exception {
 }
 
 class ApiService {
-  static Future<Map<String, String>> _authHeaders() async {
+     static Future _authHeaders() async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     return {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'ngrok-skip-browser-warning': 'true',
       if (token != null) 'Authorization': 'Bearer $token',
     };
   }
+
+
+
 
   /// Otomatis ambil base URL "/api/me" dari ApiConfig.login
   static String get _meBaseUrl =>
